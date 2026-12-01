@@ -101,6 +101,9 @@ apps/zigbee2mqtt/config/state.json
 apps/zigbee2mqtt/config/database.db
 apps/zigbee2mqtt/config/log/
 
+# [experiments] experiments/bambuddy/.gitignore
+experiments/bambuddy/.env
+
 # [experiments] experiments/comfyui/.gitignore
 experiments/comfyui/.env
 
