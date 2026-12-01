@@ -135,6 +135,9 @@ experiments/library/.env
 # [experiments] experiments/llama-router/.gitignore
 experiments/llama-router/.env
 
+# [experiments] experiments/macvlan-registry/.gitignore
+experiments/macvlan-registry/.env
+
 # [experiments] experiments/mediawiki/.gitignore
 experiments/mediawiki/.env
 
