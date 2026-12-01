@@ -1,0 +1,55 @@
+services:
+  bambuddy:
+    image: ghcr.io/maziggy/bambuddy:${IMAGE_VERSION:-latest}
+    container_name: bambuddy
+    hostname: bambuddy
+    restart: unless-stopped
+    stop_grace_period: 30s
+    # Needed to bind privileged ports 322 (RTSPS camera proxy) and 990 (FTPS
+    # control) for the virtual printer. Without it those listeners fail silently.
+    cap_add:
+      - NET_BIND_SERVICE
+    env_file:
+      - .env
+    volumes:
+      - ../../lib/bambuddy:/app/data
+      - ../../log/bambuddy:/app/logs
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1:${PORT:-8000}/ >/dev/null || exit 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+#   ports:
+#     - 3400:8000      # web UI
+#     # Virtual printer listeners — only reachable on the macvlan LAN address,
+#     # see docker-compose.macvlan.yml. Publishing them here is a fallback.
+#     - 3000:3000      # virtual printer bind/detect
+#     - 3002:3002      # virtual printer bind/detect
+#     - 8883:8883      # virtual printer MQTT
+#     - 990:990        # virtual printer FTPS control
+#     - 6000:6000      # virtual printer file transfer tunnel
+#     - 322:322        # virtual printer RTSPS camera (X1/H2/P2)
+#     - 2024-2026:2024-2026        # virtual printer, A1/P1S
+#     - 50000-50029:50000-50029    # FTP passive range, 10 ports per virtual printer
+    networks:
+      - proxy
+      - db
+      # Uncomment to publish printer state to the shared broker
+      # (Settings -> Network -> MQTT Publishing, host `mosquitto`).
+#     - mqtt
+
+networks:
+  proxy:
+    external: true
+    name: nginx-proxy-net
+  db:
+    external: true
+    name: postgres-net
+# mqtt:
+#   external: true
+#   name: mosquitto-net

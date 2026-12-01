@@ -1,0 +1,19 @@
+# Bambuddy needs a real LAN identity: SSDP printer discovery and subnet scanning
+# need L2 multicast, and the virtual printer has to be discoverable by Bambu
+# Studio / OrcaSlicer. Macvlan gives it its own LAN IPv4 and MAC instead of
+# host networking.
+#
+# Enable: COMPOSE_FILE=docker-compose.yml:docker-compose.macvlan.yml
+# Create the shared network once from the repo root: ./bin/create-macvlan.sh
+
+services:
+  bambuddy:
+    networks:
+      lan:
+        ipv4_address: ${IPV4_ADDRESS:?set IPV4_ADDRESS in .env}
+        mac_address: ${LAN_MAC_ADDRESS:?set LAN_MAC_ADDRESS in .env}
+
+networks:
+  lan:
+    name: ${LAN_NET_NAME:-lan_macvlan}
+    external: true
