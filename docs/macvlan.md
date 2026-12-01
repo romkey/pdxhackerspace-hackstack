@@ -41,7 +41,7 @@ All macvlan overlays (including **home-assistant**) attach to that network as **
 | `IPV4_ADDRESS` | This container’s LAN address |
 | `LAN_MAC_ADDRESS` | Locally administered MAC (stable across recreates) |
 
-Use a **registry** (spreadsheet or internal doc) so each app has a unique IP/MAC pair. Example prefix: `02:48:53:<site>:<app-id>:<instance>`.
+Use a **registry** so each app has a unique IP/MAC pair. [experiments/macvlan-registry](../experiments/macvlan-registry/README.md) is the app for this: it leases IP/MAC pairs out of the same `MACVLAN_SUBNET` / `MACVLAN_GATEWAY` you create the network with, and has a JSON API. A spreadsheet or internal doc works too. Example prefix: `02:48:53:<site>:<app-id>:<instance>`.
 
 ## Reachability with Home Assistant on macvlan
 
@@ -58,7 +58,7 @@ Services that default to **`network_mode: host`** can switch to macvlan via the 
 
 - **Parent host** cannot reach macvlan children on the same parent without a **macvlan shim** on the host — use bridge networks for HA↔container traffic.
 - **No router DHCP** for container MACs unless you run a client inside the container; we use **static** `IPV4_ADDRESS`.
-- **Duplicate IP/MAC** on the LAN breaks everything — maintain the registry.
+- **Duplicate IP/MAC** on the LAN breaks everything — take addresses from the registry and keep its leases current.
 - **Wi‑Fi** parent interfaces often fail for macvlan; use **wired** `MACVLAN_PARENT`.
 
 See [Contributing](contributing.md) and per-app READMEs.

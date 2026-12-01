@@ -1,0 +1,59 @@
+services:
+  macvlan-registry:
+    image: ghcr.io/pdxhackerspace/macvlan-registry:${IMAGE_VERSION:-latest}
+    container_name: macvlan-registry
+    hostname: macvlan-registry
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Upstream ships a hardened image: non-root, no writable root filesystem.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /rails/tmp:uid=1000,gid=1000
+      - /tmp:mode=1777
+#    ports:
+#      - 3000:3000
+    networks:
+      - proxy
+      - db
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/up || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # One-shot database setup and upgrades; does not start with `docker compose up`.
+  # Run it with: docker compose run --rm migrate
+  migrate:
+    image: ghcr.io/pdxhackerspace/macvlan-registry:${IMAGE_VERSION:-latest}
+    container_name: macvlan-registry-migrate
+    hostname: macvlan-registry-migrate
+    profiles:
+      - tools
+    restart: "no"
+    command: ["bin/rails", "db:prepare"]
+    env_file:
+      - .env
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /rails/tmp:uid=1000,gid=1000
+      - /tmp:mode=1777
+    networks:
+      - db
+
+networks:
+  proxy:
+    external: true
+    name: nginx-proxy-net
+  db:
+    external: true
+    name: postgres-net
