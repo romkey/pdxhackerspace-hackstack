@@ -1,0 +1,13 @@
+# NVIDIA GPU for ml-api through CUDA 11.4 (darknet/ONNX). x86_64 only.
+# Needs the NVIDIA Container Toolkit on the host.
+#   COMPOSE_HARDWARE=:docker-compose.nvidia.yml
+services:
+  ml-api:
+    image: ghcr.io/thespaghettidetective/obico-ml-api-gpu:${IMAGE_VERSION:-release}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${GPU_COUNT:-1}
+              capabilities: [gpu]

@@ -1,0 +1,13 @@
+# Intel GPU (iGPU or Arc) for ml-api through ONNX Runtime's OpenVINO execution
+# provider. x86_64 only. The host needs the i915 or xe kernel driver.
+# Falls back to CPU inference if the GPU can't be used.
+#   COMPOSE_HARDWARE=:docker-compose.openvino.yml
+services:
+  ml-api:
+    # Upstream only publishes the release and latest tags for this image.
+    image: ghcr.io/thespaghettidetective/obico-ml-api-intel:${OPENVINO_IMAGE_VERSION:-release}
+    environment:
+      ML_API_GPU_PROVIDER: ${OPENVINO_EXECUTION_PROVIDER:-OpenVINOExecutionProvider}
+      ML_API_OPENVINO_DEVICE: ${ML_API_OPENVINO_DEVICE:-GPU}
+    devices:
+      - /dev/dri:/dev/dri

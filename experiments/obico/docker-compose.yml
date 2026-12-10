@@ -1,0 +1,120 @@
+# Obico: AI failure detection for 3D printers (https://github.com/TheSpaghettiDetective/obico-server).
+# Hardware-neutral base: ml-api runs the CPU image. Layer one hardware overlay on
+# top via COMPOSE_HARDWARE in .env (see README):
+#   docker-compose.openvino.yml   Intel iGPU/Arc through OpenVINO (x86_64 only)
+#   docker-compose.nvidia.yml     NVIDIA GPU through CUDA (x86_64 only)
+services:
+  web:
+    image: ghcr.io/thespaghettidetective/obico-web:${IMAGE_VERSION:-release}
+    container_name: obico
+    hostname: obico
+    restart: unless-stopped
+    command: >-
+      sh -c 'python manage.py migrate --noinput
+      && python manage.py resign_media_urls --once-per-key
+      && python manage.py collectstatic -v 1 --noinput
+      && exec daphne -b 0.0.0.0 -p 3334 config.routing:application'
+    env_file:
+      - .env
+    volumes:
+      # Static files are rebuilt on every start; media (snapshots, timelapses,
+      # gcode uploads) is nested inside it and persistent.
+      - ../../run/obico/static:/app/static_build
+      - ../../lib/obico/media:/app/static_build/media
+#    ports:
+#      - 3334:3334
+    networks:
+      - obico
+      - proxy
+      - db
+      - mail
+    depends_on:
+      redis:
+        condition: service_healthy
+      ml-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3334/hc/', timeout=10).status == 200 else 1)\""]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+
+  tasks:
+    image: ghcr.io/thespaghettidetective/obico-web:${IMAGE_VERSION:-release}
+    container_name: obico-tasks
+    hostname: obico-tasks
+    restart: unless-stopped
+    command: celery -A config worker --beat --schedule /beat/celerybeat-schedule -l info -c 2 -Q realtime,celery
+    env_file:
+      - .env
+    volumes:
+      - ../../lib/obico/media:/app/static_build/media
+      - ../../run/obico/beat:/beat
+    networks:
+      - obico
+      - db
+      - mail
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+      interval: 120s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
+
+  # The failure-detection model. Other services can call it directly:
+  #   GET http://obico-ml-api:3333/p/?img=<snapshot URL>
+  ml-api:
+    image: ghcr.io/thespaghettidetective/obico-ml-api-cpu:${IMAGE_VERSION:-release}
+    container_name: obico-ml-api
+    hostname: obico-ml-api
+    restart: unless-stopped
+    # Set explicitly: the CUDA image has no default command.
+    command: gunicorn --bind 0.0.0.0:3333 --workers ${ML_API_WORKERS:-1} --timeout 120 wsgi
+    env_file:
+      - .env
+#    ports:
+#      - 3333:3333
+    networks:
+      - obico
+      - llama
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3333/hc/', timeout=5).read().strip() == b'ok' else 1)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  redis:
+    image: redis:${REDIS_IMAGE_VERSION:-7.2-alpine}
+    container_name: obico-redis
+    hostname: obico-redis
+    restart: unless-stopped
+    volumes:
+      - ../../lib/obico/redis:/data
+    networks:
+      - obico
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  obico:
+    name: obico-net
+  proxy:
+    external: true
+    name: nginx-proxy-net
+  db:
+    external: true
+    name: postgres-net
+  mail:
+    external: true
+    name: postfix-net
+  llama:
+    external: true
+    name: llama-net
