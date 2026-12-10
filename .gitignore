@@ -144,6 +144,9 @@ experiments/mediawiki/.env
 # [experiments] experiments/nextcloud/.gitignore
 experiments/nextcloud/.env
 
+# [experiments] experiments/obico/.gitignore
+experiments/obico/.env
+
 # [experiments] experiments/olah/.gitignore
 experiments/olah/.env
 experiments/olah/config/configs.toml
