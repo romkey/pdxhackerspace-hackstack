@@ -135,6 +135,10 @@ experiments/library/.env
 # [experiments] experiments/llama-router/.gitignore
 experiments/llama-router/.env
 
+# [experiments] experiments/llama-swap/.gitignore
+experiments/llama-swap/.env
+experiments/llama-swap/config/config.yaml
+
 # [experiments] experiments/macvlan-registry/.gitignore
 experiments/macvlan-registry/.env
 
