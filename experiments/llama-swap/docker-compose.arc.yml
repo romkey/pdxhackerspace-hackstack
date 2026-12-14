@@ -1,0 +1,13 @@
+# Intel Arc (Battlemage, Alchemist) on Linux, x86_64 only. Uses the SYCL
+# (oneAPI) build; IMAGE_VERSION=vulkan also works with this file. Needs the
+# xe (or i915) kernel driver.
+#   COMPOSE_HARDWARE=:docker-compose.arc.yml
+services:
+  llama-swap:
+    restart: unless-stopped
+    image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-intel}
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      # Lets SYCL report free device memory, which llama-server's --fit needs.
+      ZES_ENABLE_SYSMAN: ${ZES_ENABLE_SYSMAN:-1}

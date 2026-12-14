@@ -1,0 +1,41 @@
+# Hardware-neutral base. On its own this runs the CPU-only image; layer one of
+# the hardware overrides on top via COMPOSE_HARDWARE in .env (see README):
+#   docker-compose.nvidia.yml  NVIDIA discrete GPUs, CUDA 12
+#   docker-compose.spark.yml   DGX Spark (GB10), CUDA 13, on top of nvidia.yml
+#   docker-compose.jetson.yml  NVIDIA Jetson Thor (nvidia runtime, instead of nvidia.yml)
+#   docker-compose.strix.yml   AMD Strix Halo / Strix Point APUs (Vulkan), x86_64 only
+#   docker-compose.arc.yml     Intel Arc (SYCL), x86_64 only
+# and how clients reach it:
+#   docker-compose.networks.yml  join llama-net and nginx-proxy-net (Hackstack)
+#   docker-compose.ports.yml     publish the port on the host (no reverse proxy)
+#
+# The images are llama.cpp's server images with llama-swap added, so
+# /app/llama-server is available to the commands in config/config.yaml.
+services:
+  llama-swap:
+    image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-cpu}
+    container_name: llama-swap
+    hostname: llama-swap
+    restart: unless-stopped
+    # Read the config from the mounted directory (not a single-file mount) so
+    # -watch-config sees edits and reloads without a restart.
+    entrypoint:
+      - /app/llama-swap
+      - -config
+      - /config/config.yaml
+      - -listen
+      - :8080
+      - -watch-config
+    env_file:
+      - .env
+    volumes:
+      - ./config:/config:ro
+      - ../../lib/llama-swap/models:/models
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+#   ports:
+#     - 8080:8080

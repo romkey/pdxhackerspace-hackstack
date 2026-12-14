@@ -75,6 +75,12 @@ scrape_configs:
   #   static_configs:
   #     - targets: ["llama-cpp:8080"]
 
+  # experiments/llama-swap - /metrics is always on. Needs COMPOSE_ACCESS to
+  # include docker-compose.networks.yml.
+  # - job_name: llama-swap
+  #   static_configs:
+  #     - targets: ["llama-swap:8080"]
+
   # apps/vllm - /metrics is always on. Needs COMPOSE_ACCESS to include
   # docker-compose.networks.yml; with only the published port, use
   # host.docker.internal:8000 instead.
