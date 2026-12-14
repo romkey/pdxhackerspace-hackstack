@@ -1,0 +1,6 @@
+# NVIDIA DGX Spark (GB10, arm64): the CUDA 13 build. Layer on nvidia.yml:
+#   COMPOSE_HARDWARE=:docker-compose.nvidia.yml:docker-compose.spark.yml
+services:
+  llama-swap:
+    restart: unless-stopped
+    image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-cuda13}

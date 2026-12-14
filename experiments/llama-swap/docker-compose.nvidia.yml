@@ -1,0 +1,15 @@
+# NVIDIA discrete GPUs on Linux, CUDA 12. For driver >= 580 you can set
+# IMAGE_VERSION=cuda13 instead.
+# DGX Spark: also add docker-compose.spark.yml. Jetson Thor: use docker-compose.jetson.yml.
+#   COMPOSE_HARDWARE=:docker-compose.nvidia.yml
+services:
+  llama-swap:
+    restart: unless-stopped
+    image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-cuda}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: ${GPU_COUNT:-all}
+              capabilities: [gpu]

@@ -1,0 +1,41 @@
+# llama-swap configuration. Copy to config.yaml; llama-swap reloads it on save.
+# Full reference: https://github.com/mostlygeek/llama-swap/blob/main/docs/config.example.yaml
+#
+# Each model is a command llama-swap starts on demand when a request names
+# that model, and stops when another model is requested (or after ttl).
+# ${PORT} is a free port llama-swap picks; models live under /models.
+
+# Seconds to wait for a model to load before failing the request
+healthCheckTimeout: 300
+logLevel: info
+# First port handed out as ${PORT}
+startPort: 10001
+
+macros:
+  "llama": >-
+    /app/llama-server --host 127.0.0.1 --port ${PORT} --jinja
+
+models:
+  "qwen3-8b":
+    cmd: |
+      ${llama} --model /models/Qwen3-8B-Q4_K_M.gguf --ctx-size 16384
+    # Unload after 5 minutes idle (0 = never)
+    ttl: 300
+    aliases:
+      - "default"
+
+  "nomic-embed":
+    cmd: |
+      ${llama} --model /models/nomic-embed-text-v1.5.Q8_0.gguf --embeddings
+    ttl: 300
+
+# Require a key on API requests (Authorization: Bearer ...). Generate one with
+# openssl rand -hex 32; ${env.VAR} reads it from .env.
+# apiKeys:
+#   - "${env.LLAMA_SWAP_API_KEY}"
+
+# Load models when llama-swap starts instead of on the first request
+# hooks:
+#   on_startup:
+#     preload:
+#       - "qwen3-8b"
