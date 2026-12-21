@@ -1,11 +1,27 @@
-# NVIDIA Jetson Thor (JetPack 7, arm64, CUDA 13). Use instead of docker-compose.nvidia.yml,
+# NVIDIA Jetson Thor (JetPack 7, arm64). Use instead of docker-compose.nvidia.yml,
 # not on top of it: Jetson's container toolkit runs in CSV mode, which rejects device
 # reservations (the --gpus equivalent) and only works through the nvidia runtime.
 #   COMPOSE_HARDWARE=:docker-compose.jetson.yml
+#
+# Upstream publishes no image that runs on Thor with JetPack 7.0's CUDA 13.0, so
+# this builds one locally from Dockerfile.jetson (llama.cpp compiled for sm_110).
+# The first `docker compose up` builds it (10-30 minutes on a Thor); after
+# changing the versions in .env, run `docker compose build`.
 services:
   llama-swap:
     restart: unless-stopped
-    image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-cuda13}
+    image: llama-swap-jetson:${IMAGE_VERSION:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile.jetson
+      args:
+        CUDA_VERSION: ${JETSON_CUDA_VERSION:-13.0.2}
+        CUDA_ARCHITECTURES: ${JETSON_CUDA_ARCHITECTURES:-110}
+        LLAMA_CPP_VERSION: ${LLAMA_CPP_VERSION:-b13537}
+        LLAMA_SWAP_VERSION: ${LLAMA_SWAP_VERSION:-285}
+    labels:
+      # built locally; Watchtower has nothing to pull
+      - com.centurylinklabs.watchtower.enable=false
     runtime: nvidia
     environment:
       NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}

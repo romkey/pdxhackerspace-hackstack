@@ -1,0 +1,132 @@
+# llama-swap configuration for an NVIDIA Jetson Thor (128 GB unified memory,
+# 14 cores). Use with COMPOSE_HARDWARE=:docker-compose.jetson.yml and copy to
+# config.yaml:
+#   cp config/config.jetson-thor.yaml.example config/config.yaml
+# Full reference: https://github.com/mostlygeek/llama-swap/blob/main/docs/config.example.yaml
+#
+# llama-server only runs GGUF files, so the Qwen -FP8 repos (safetensors for
+# vLLM/SGLang) can't be used here; these are GGUF conversions of the same
+# models. Models are fetched with -hf on first use and cached under
+# /models/hf-cache (../../lib/llama-swap/models/hf-cache on the host). Where
+# the repo has an mmproj file, -hf fetches it too and image input works.
+#
+# Several models can be loaded at once: the capacity router below keeps any
+# combination that fits in the memory budget and unloads idle models only when
+# a request needs the room. Qwen4 and Qwen3.8 are loaded at startup and kept;
+# Inkling or Muse loads on request and pushes one of them out until it's
+# unloaded again (see "capacities" and "evict_cost" on each model).
+
+# Seconds to wait for a model to become ready. The first request for a model
+# includes its download (25-50 GB), so this is generous; once cached, loads
+# take a minute or two.
+healthCheckTimeout: 1800
+logLevel: info
+startPort: 10001
+
+routing:
+  router:
+    use: capacity
+    settings:
+      capacity:
+        pools:
+          # MB of Thor's 128 GB unified memory llama-swap may plan with; the
+          # rest is left for the OS and other containers. Lower it if the host
+          # runs short (check with tegrastats), raise it if there's headroom.
+          mem: 110000
+
+macros:
+  # Shared llama-server options for Thor:
+  #   -fa on, q8_0 KV cache: halves KV memory with no visible quality loss
+  #   --threads 14: Thor's CPU cores
+  #   --parallel 2: two requests at once, sharing the context below
+  #   --ctx-size 262144: 256k tokens; these models use hybrid/sliding-window
+  #     attention, so KV cache stays a few GB even at this size
+  "server": >-
+    /app/llama-server --host 127.0.0.1 --port ${PORT} --jinja
+    -fa on -ctk q8_0 -ctv q8_0 --threads 14
+    --parallel 2 --ctx-size 262144
+
+models:
+  # Qwen4 35B-A3B: MoE, 3B active, so fast even at Q8_0. Vision.
+  # Sampling is the card's thinking-mode set. To turn thinking off per request,
+  # send "chat_template_kwargs": {"enable_thinking": false} (the card then
+  # suggests temperature 0.7, top_p 0.8, presence_penalty 1.5).
+  "qwen4-35b-a3b":
+    name: "Qwen4 35B-A3B"
+    cmd: |
+      ${server}
+      -hf ggml-org/Qwen4-35B-A3B-GGUF:Q8_0
+      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0
+    env: &thor_env
+      - "HF_HUB_CACHE=/models/hf-cache"
+      # Read weights straight into memory instead of mmap: much faster loads
+      # on unified memory.
+      - "LLAMA_ARG_LOAD_MODE=none"
+    # MB used once loaded: weights + mmproj + KV cache and compute buffers
+    capacities:
+      mem: 55000
+    # Preloaded and never unloaded when idle. When room is needed, Qwen3.8
+    # (cheaper to reload) is evicted before this one.
+    ttl: 0
+    evict_cost: 20
+
+  # Qwen3.8 27B: dense, so slower per token than the MoE models (roughly
+  # memory bandwidth / model size); UD-Q6_K_XL is close to Q8_0 quality and
+  # about 15% faster. Vision. Same sampling and thinking switch as Qwen4.
+  "qwen3.8-27b":
+    name: "Qwen3.8 27B"
+    cmd: |
+      ${server}
+      -hf unsloth/Qwen3.8-27B-GGUF:UD-Q6_K_XL
+      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0
+    env: *thor_env
+    capacities:
+      mem: 30000
+    # Preloaded and never unloaded when idle, but the first to make room.
+    ttl: 0
+    evict_cost: 10
+
+  # Inkling 2 Mini: MoE, 3.4B active, strong at coding and agentic work.
+  # Vision. Its reasoning can't be fully turned off (use "reasoning_effort":
+  # "minimal"), and the card warns it can get stuck in long reasoning loops,
+  # so output is capped at 32k tokens per response. The card gives no sampling
+  # settings, so llama-server's defaults apply.
+  # The release checkpoint is NVFP4, which Thor's Blackwell GPU runs natively:
+  # try :NVFP4 (17.6 GB, faster) once your llama.cpp build supports it.
+  "inkling-2-mini":
+    name: "Inkling 2 Mini"
+    cmd: |
+      ${server}
+      -hf ggml-org/Inkling-2-Mini-GGUF:Q8_0
+      --n-predict 32768
+    env: *thor_env
+    capacities:
+      mem: 33000
+    # Unloaded after 30 minutes idle, which brings back the evicted model
+    # only on its next request (preload runs at startup only).
+    ttl: 1800
+
+  # Muse Glimmer 1.5 30B: dense. Always reasons; set "reasoning_effort" (low,
+  # medium, high, xhigh; default xhigh) per request. Needs a llama.cpp build
+  # with Muse Glimmer 1.5 support, and image/video input needs
+  # ggml-org/llama.cpp#35153; check `docker compose logs` if it fails to load.
+  # ggml-org has Q8_0 or Q4_K_M with an mmproj; Q4_K_M (19 GB) is ~50% faster.
+  "muse-glimmer-1.5-30b":
+    name: "Muse Glimmer 1.5 30B"
+    cmd: |
+      ${server}
+      -hf ggml-org/Muse-Glimmer-1.5-30B-GGUF:Q8_0
+      --temp 1.0 --top-p 0.95 --top-k 64
+    env: *thor_env
+    capacities:
+      mem: 36000
+    ttl: 1800
+
+# Load these when llama-swap starts instead of on the first request. Together
+# they use 85000 of the 110000 MB budget, so both stay loaded. On a fresh
+# install this also starts their downloads (about 75 GB).
+hooks:
+  on_startup:
+    preload:
+      - "qwen4-35b-a3b"
+      - "qwen3.8-27b"
