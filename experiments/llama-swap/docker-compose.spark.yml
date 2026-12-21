@@ -4,8 +4,8 @@
 # Uses upstream's "unified" image: the plain cuda13 tag is amd64-only, while
 # unified-cuda13 has an arm64 build compiled for GB10 (sm_121). It needs CUDA
 # >= 13.3 on the host (nvidia-smi). Its binaries are in /usr/local/bin rather
-# than /app, so the entrypoint is overridden here and model commands in
-# config.yaml use /usr/local/bin/llama-server (see config.dgx-spark.yaml.example).
+# than /app, so the entrypoint is overridden here; llama-server is on the PATH,
+# so the model commands in config.yaml work unchanged.
 services:
   llama-swap:
     restart: unless-stopped

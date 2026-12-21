@@ -26,7 +26,7 @@ line alone. Never pass `-f docker-compose.yml`, which skips the overlays.
 | CPU only | *(empty)* | `cpu` |
 
 The images are upstream's llama.cpp server images with llama-swap added, so
-`/app/llama-server` matches the backend of the tag. `IMAGE_VERSION` overrides
+`llama-server` matches the backend of the tag. `IMAGE_VERSION` overrides
 the file's default tag: pin a build (`v166-cuda-b6795`), or switch backend
 within a file (`cuda13` on `nvidia.yml`, `rocm` on `strix.yml`, `vulkan` on
 `arc.yml`). The Jetson and Strix notes in [llama-cpp](../../apps/llama-cpp/README.md#choosing-compose-files)
@@ -37,10 +37,13 @@ apply here too.
 The plain `cuda13` image is amd64-only, so `spark.yml` uses upstream's
 `unified-cuda13` image, whose arm64 build is compiled for GB10 (sm_121). It
 needs CUDA 13.3 or newer on the host; check with `nvidia-smi`. That image keeps
-`llama-server` in `/usr/local/bin` instead of `/app`, so model commands in
-`config.yaml` must use `/usr/local/bin/llama-server`, as
-`config/config.dgx-spark.yaml.example` does (`config/config.yaml.example` uses
-`/app` and needs that path changed on a Spark).
+its programs in `/usr/local/bin` instead of `/app`; the overlay points the
+entrypoint there, and model commands call plain `llama-server` (found on the
+PATH), so every `config.yaml` example works on it.
+
+Write model commands as `llama-server ...`, not `/app/llama-server ...`: the
+path differs between images, and a wrong one fails with
+`fork/exec ...: no such file or directory`.
 
 ### Jetson Thor
 
@@ -61,7 +64,7 @@ upgrade, set `JETSON_CUDA_VERSION` to the CUDA version `nvidia-smi` reports.
 To check the build sees the GPU:
 
 ```bash
-docker compose run --rm --entrypoint /app/llama-server llama-swap --list-devices
+docker compose run --rm --entrypoint llama-server llama-swap --list-devices
 ```
 
 ## Configuration

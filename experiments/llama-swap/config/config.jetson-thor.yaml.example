@@ -42,7 +42,7 @@ macros:
   #   --ctx-size 262144: 256k tokens; these models use hybrid/sliding-window
   #     attention, so KV cache stays a few GB even at this size
   "server": >-
-    /app/llama-server --host 127.0.0.1 --port ${PORT} --jinja
+    llama-server --host 127.0.0.1 --port ${PORT} --jinja
     -fa on -ctk q8_0 -ctv q8_0 --threads 14
     --parallel 2 --ctx-size 262144
 

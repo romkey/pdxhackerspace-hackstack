@@ -9,8 +9,8 @@
 #   docker-compose.networks.yml  join llama-net and nginx-proxy-net (Hackstack)
 #   docker-compose.ports.yml     publish the port on the host (no reverse proxy)
 #
-# The images are llama.cpp's server images with llama-swap added, so
-# /app/llama-server is available to the commands in config/config.yaml.
+# Every image used here has llama-server on its PATH, so the commands in
+# config/config.yaml call plain `llama-server`.
 services:
   llama-swap:
     image: ghcr.io/mostlygeek/llama-swap:${IMAGE_VERSION:-cpu}
