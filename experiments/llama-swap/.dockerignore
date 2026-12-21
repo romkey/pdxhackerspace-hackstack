@@ -1,0 +1,3 @@
+# Dockerfile.jetson needs nothing from the build context; keep .env and
+# config/ (which can hold secrets) out of it.
+*

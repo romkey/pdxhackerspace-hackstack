@@ -1,0 +1,47 @@
+# llama-swap for NVIDIA Jetson Thor, built locally by docker-compose.jetson.yml.
+#
+# Upstream's images don't run on Thor: the CUDA ones are amd64-only or built
+# for other GPUs, and all need a newer CUDA than JetPack 7.0 ships (13.0). This
+# builds llama.cpp from source against the CUDA version the host has, for
+# Thor's GPU (sm_110), and adds the arm64 llama-swap release binary - the same
+# layout as upstream's images (/app/llama-swap, /app/llama-server).
+# Versions are build args, set from .env (see .env.example).
+
+ARG CUDA_VERSION=13.0.2
+
+FROM nvidia/cuda:${CUDA_VERSION}-devel-ubuntu24.04 AS build
+ARG LLAMA_CPP_VERSION=b13537
+ARG CUDA_ARCHITECTURES=110
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      git cmake build-essential ca-certificates libssl-dev libcurl4-openssl-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${LLAMA_CPP_VERSION}" https://github.com/ggml-org/llama.cpp /src
+WORKDIR /src
+# --allow-shlib-undefined: link against the CUDA driver stub; the real
+# libcuda comes from the host through the nvidia runtime.
+RUN cmake -B build \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_CUDA=ON \
+      -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHITECTURES}" \
+      -DGGML_NATIVE=OFF \
+      -DLLAMA_BUILD_TESTS=OFF \
+      -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
+ && cmake --build build --config Release -j"$(nproc)" --target llama-server \
+ && mkdir -p /out \
+ && cp build/bin/llama-server /out/ \
+ && find build -name '*.so*' -exec cp -P {} /out/ \;
+
+FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
+ARG LLAMA_SWAP_VERSION=285
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates libgomp1 libssl3 libcurl4 \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /out/ /app/
+RUN curl -fsSL "https://github.com/mostlygeek/llama-swap/releases/download/v${LLAMA_SWAP_VERSION}/llama-swap_${LLAMA_SWAP_VERSION}_linux_arm64.tar.gz" \
+      | tar -xz -C /app \
+ && test -x /app/llama-swap
+ENV PATH=/app:${PATH} \
+    LD_LIBRARY_PATH=/app:${LD_LIBRARY_PATH}
+ENTRYPOINT ["/app/llama-swap", "-config", "/config/config.yaml", "-listen", ":8080", "-watch-config"]

@@ -19,8 +19,8 @@ line alone. Never pass `-f docker-compose.yml`, which skips the overlays.
 | Hardware | `COMPOSE_HARDWARE` | Image tag |
 |----------|--------------------|-----------|
 | NVIDIA discrete GPUs | `:docker-compose.nvidia.yml` | `cuda` (CUDA 12) |
-| NVIDIA DGX Spark (GB10) | `:docker-compose.nvidia.yml:docker-compose.spark.yml` | `cuda13` |
-| NVIDIA Jetson Thor | `:docker-compose.jetson.yml` | `cuda13`, `nvidia` runtime |
+| NVIDIA DGX Spark (GB10) | `:docker-compose.nvidia.yml:docker-compose.spark.yml` | `unified-cuda13`, see [DGX Spark](#dgx-spark) |
+| NVIDIA Jetson Thor | `:docker-compose.jetson.yml` | built locally, see [Jetson Thor](#jetson-thor) |
 | AMD Strix Halo / Strix Point | `:docker-compose.strix.yml` | `vulkan` |
 | Intel Arc | `:docker-compose.arc.yml` | `intel` (SYCL) |
 | CPU only | *(empty)* | `cpu` |
@@ -31,6 +31,38 @@ the file's default tag: pin a build (`v166-cuda-b6795`), or switch backend
 within a file (`cuda13` on `nvidia.yml`, `rocm` on `strix.yml`, `vulkan` on
 `arc.yml`). The Jetson and Strix notes in [llama-cpp](../../apps/llama-cpp/README.md#choosing-compose-files)
 apply here too.
+
+### DGX Spark
+
+The plain `cuda13` image is amd64-only, so `spark.yml` uses upstream's
+`unified-cuda13` image, whose arm64 build is compiled for GB10 (sm_121). It
+needs CUDA 13.3 or newer on the host; check with `nvidia-smi`. That image keeps
+`llama-server` in `/usr/local/bin` instead of `/app`, so model commands in
+`config.yaml` must use `/usr/local/bin/llama-server`, as
+`config/config.dgx-spark.yaml.example` does (`config/config.yaml.example` uses
+`/app` and needs that path changed on a Spark).
+
+### Jetson Thor
+
+None of upstream's images run on a Thor: the `cuda13` image is amd64-only,
+the arm64 `unified-cuda13` image is compiled only for the DGX Spark's GPU
+(sm_121), and they need CUDA 13.3 or 13.5 where JetPack 7.0 has 13.0.
+`docker-compose.jetson.yml` therefore builds its own image from
+`Dockerfile.jetson`: llama.cpp compiled against CUDA 13.0 for Thor's GPU
+(sm_110), plus the arm64 llama-swap binary, laid out like upstream's images.
+
+The first `docker compose up` builds it, which takes 10-30 minutes. Versions
+are set in `.env` (`LLAMA_CPP_VERSION`, `LLAMA_SWAP_VERSION`,
+`JETSON_CUDA_VERSION`); run `docker compose build` after changing them, then
+`docker compose up -d`. Watchtower doesn't update this image, so bump
+`LLAMA_CPP_VERSION` when a new model needs a newer llama.cpp. After a JetPack
+upgrade, set `JETSON_CUDA_VERSION` to the CUDA version `nvidia-smi` reports.
+
+To check the build sees the GPU:
+
+```bash
+docker compose run --rm --entrypoint /app/llama-server llama-swap --list-devices
+```
 
 ## Configuration
 
@@ -46,6 +78,18 @@ assigns; per-model `ttl`, `aliases`, macros, groups (several models loaded at
 once) and API keys are all set there. llama-swap watches the file and reloads
 when it changes. Full reference:
 [docs/config.example.yaml](https://github.com/mostlygeek/llama-swap/blob/main/docs/config.example.yaml).
+
+On a Jetson Thor, start from `config/config.jetson-thor.yaml.example`
+instead (with `COMPOSE_HARDWARE=:docker-compose.jetson.yml`). It sets up
+Qwen4 35B-A3B, Qwen3.8 27B, Inkling 2 Mini and Muse Glimmer 1.5 30B, tuned for
+Thor's 128 GB of unified memory. It uses llama-swap's capacity router to keep
+several models loaded at once within a memory budget: Qwen4 and Qwen3.8 are
+loaded (and downloaded, the first time) at startup, and the others load on
+request, unloading one of those to make room.
+
+On a DGX Spark, use `config/config.dgx-spark.yaml.example` the same way, with
+`COMPOSE_HARDWARE=:docker-compose.nvidia.yml:docker-compose.spark.yml`. It has
+the same models and routing, with settings and a memory budget for GB10.
 
 Put GGUF files in `../../lib/llama-swap/models/` (mounted as `/models`), or let
 `llama-server -hf <repo>` download them with `HF_HUB_CACHE=/models/hf-cache`
