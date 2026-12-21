@@ -13,7 +13,7 @@ startPort: 10001
 
 macros:
   "llama": >-
-    /app/llama-server --host 127.0.0.1 --port ${PORT} --jinja
+    llama-server --host 127.0.0.1 --port ${PORT} --jinja
 
 models:
   "qwen3-8b":

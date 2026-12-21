@@ -3,9 +3,8 @@
 # COMPOSE_HARDWARE=:docker-compose.nvidia.yml:docker-compose.spark.yml
 # and copy to config.yaml:
 #   cp config/config.dgx-spark.yaml.example config/config.yaml
-# spark.yml uses upstream's unified-cuda13 image, which keeps llama-server in
-# /usr/local/bin (not /app as in the other images); the commands below use that
-# path. It needs CUDA >= 13.3 on the host.
+# spark.yml uses upstream's unified-cuda13 image, which needs CUDA >= 13.3 on
+# the host.
 # Full reference: https://github.com/mostlygeek/llama-swap/blob/main/docs/config.example.yaml
 #
 # llama-server only runs GGUF files, so the Qwen -FP8 repos (safetensors for
@@ -49,7 +48,7 @@ macros:
   #   --ctx-size 262144: 256k tokens; these models use hybrid/sliding-window
   #     attention, so KV cache stays a few GB even at this size
   "server": >-
-    /usr/local/bin/llama-server --host 127.0.0.1 --port ${PORT} --jinja
+    llama-server --host 127.0.0.1 --port ${PORT} --jinja
     -fa on -ctk q8_0 -ctv q8_0 --threads 20 -b 2048 -ub 2048
     --parallel 2 --ctx-size 262144
 
